@@ -326,7 +326,8 @@ class TestUpdatesAPI:
             # SSH URL. Every other subprocess returns successfully with no
             # output.
             if "get-url" in args and "origin" in args:
-                proc.communicate = AsyncMock(return_value=(b"git@github.com:maziggy/bambuddy.git\n", b""))
+                from backend.app.core.config import GITHUB_REPO
+                proc.communicate = AsyncMock(return_value=(f"git@github.com:{GITHUB_REPO}.git\n".encode(), b""))
             else:
                 proc.communicate = AsyncMock(return_value=(b"", b""))
             proc.returncode = 0
@@ -425,7 +426,8 @@ class TestUpdatesAPI:
             calls.append({"args": args, "cwd": kwargs.get("cwd")})
             proc = MagicMock()
             if "get-url" in args and "origin" in args:
-                proc.communicate = AsyncMock(return_value=(b"git@github.com:maziggy/bambuddy.git\n", b""))
+                from backend.app.core.config import GITHUB_REPO
+                proc.communicate = AsyncMock(return_value=(f"git@github.com:{GITHUB_REPO}.git\n".encode(), b""))
             else:
                 proc.communicate = AsyncMock(return_value=(b"", b""))
             proc.returncode = 0
@@ -617,7 +619,8 @@ class TestUpdatesAPI:
             calls.append({"args": args, "cwd": kwargs.get("cwd")})
             proc = MagicMock()
             if "get-url" in args and "origin" in args:
-                proc.communicate = AsyncMock(return_value=(b"git@github.com:maziggy/bambuddy.git\n", b""))
+                from backend.app.core.config import GITHUB_REPO
+                proc.communicate = AsyncMock(return_value=(f"git@github.com:{GITHUB_REPO}.git\n".encode(), b""))
             else:
                 proc.communicate = AsyncMock(return_value=(b"", b""))
             proc.returncode = 0

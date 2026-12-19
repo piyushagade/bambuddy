@@ -6,19 +6,9 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 def _validate_password_complexity(v: str) -> str:
-    """Enforce minimum password complexity (M-C).
-
-    Requires at least one uppercase letter, one lowercase letter, one digit,
-    and one special character in addition to the min_length=8 Field constraint.
-    """
-    if not re.search(r"[A-Z]", v):
-        raise ValueError("Password must contain at least one uppercase letter")
-    if not re.search(r"[a-z]", v):
-        raise ValueError("Password must contain at least one lowercase letter")
-    if not re.search(r"\d", v):
-        raise ValueError("Password must contain at least one digit")
-    if not re.search(r"[^A-Za-z0-9]", v):
-        raise ValueError("Password must contain at least one special character")
+    """Enforce minimum password length (at least 8 characters)."""
+    if len(v) < 8:
+        raise ValueError("Password must be at least 8 characters")
     return v
 
 

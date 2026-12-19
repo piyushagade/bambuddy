@@ -2571,7 +2571,7 @@ export default {
     enterUsername: 'Enter username',
     password: 'Password',
     enterPassword: 'Enter password',
-    passwordRequirements: 'At least 8 characters, with one uppercase, one lowercase, one digit, and one special character.',
+    passwordRequirements: 'At least 8 characters.',
     confirmPassword: 'Confirm Password',
     confirmPasswordPlaceholder: 'Confirm password',
     // Title tooltips

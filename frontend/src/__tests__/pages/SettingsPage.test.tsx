@@ -346,17 +346,17 @@ describe('SettingsPage', () => {
       });
     });
 
-    it('shows updates section with firmware toggle and without upstream update actions', async () => {
+    it('shows updates section with firmware toggle and update check controls', async () => {
       render(<SettingsPage />);
 
       await waitFor(() => {
         expect(screen.getByText('Updates')).toBeInTheDocument();
         expect(screen.getByText('Check printer firmware')).toBeInTheDocument();
+        expect(screen.getByText('Check for updates')).toBeInTheDocument();
+        expect(screen.getByText('Include beta versions')).toBeInTheDocument();
         expect(screen.getByText('Current Version')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /check now/i })).toBeInTheDocument();
       });
-      expect(screen.queryByText('Check for updates')).not.toBeInTheDocument();
-      expect(screen.queryByText('Check now')).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /install update/i })).not.toBeInTheDocument();
     });
 
     it('hides a Bambuddy sidebar page from Sidebar', async () => {
@@ -2048,57 +2048,20 @@ describe('SettingsPage — location sensor reachability', () => {
   });
 });
 
-/**
- * Sponsor banner on Settings -> General.
- *
- * Below the fleet threshold it makes the community/donation ask; at or above it
- * the same slot makes the commercial ask and points at business.html. A print
- * farm asked to chip in $5 is a wasted impression, and a hobbyist pitched a
- * support contract is an annoyed user — so both directions are pinned.
- */
-describe('SettingsPage — sponsor banner audience', () => {
+describe('SettingsPage — sponsor banner removed', () => {
   beforeEach(() => {
-    // BrowserRouter shares window.location across tests and the banner only
-    // renders on the General tab — without this reset a prior test's ?tab=queue
-    // leaks in and the banner never mounts.
     window.history.replaceState({}, '', '/');
   });
 
-  const fleet = (count: number) =>
-    server.use(
-      http.get('/api/v1/printers/', () =>
-        HttpResponse.json(
-          Array.from({ length: count }, (_, i) => ({
-            id: i + 1,
-            name: `Printer ${i + 1}`,
-            serial_number: `SN${i + 1}`,
-            ip_address: '192.168.1.10',
-            model: 'X1C',
-            is_active: true,
-          })),
-        ),
-      ),
-    );
-
-  it('shows the community ask for a small fleet', async () => {
-    fleet(2);
+  it('does not render the sponsor banner on General settings', async () => {
     render(<SettingsPage />);
 
-    const banner = await screen.findByRole('link', { name: /Independent & community-funded/i });
-    expect(banner).toHaveAttribute('href', 'https://bambuddy.cool/sponsors.html?from=app-settings');
-    expect(screen.queryByText(/Bambuddy for business/i)).not.toBeInTheDocument();
-  });
+    await waitFor(() => {
+      expect(screen.getByText('Date Format')).toBeInTheDocument();
+    });
 
-  it('shows the commercial ask for a business-sized fleet', async () => {
-    fleet(6);
-    render(<SettingsPage />);
-
-    const banner = await screen.findByRole('link', { name: /Bambuddy for business/i });
-    expect(banner).toHaveAttribute('href', 'https://bambuddy.cool/business.html?from=app-settings');
-    // The donation copy is replaced, not merely supplemented.
-    expect(screen.queryByText(/Independent & community-funded/i)).not.toBeInTheDocument();
-    // The ask names the fleet back to them.
-    expect(screen.getByText(/6 printers/i)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Independent & community-funded/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Bambuddy for business/i })).not.toBeInTheDocument();
   });
 });
 

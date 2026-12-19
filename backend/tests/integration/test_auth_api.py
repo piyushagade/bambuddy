@@ -73,18 +73,18 @@ class TestAuthSetupAPI:
     @pytest.mark.asyncio
     @pytest.mark.integration
     async def test_setup_weak_password_rejected_when_creating_new_admin(self, async_client: AsyncClient):
-        """Complexity is enforced only when a new admin is being created."""
+        """Minimum password length is enforced when a new admin is being created."""
         response = await async_client.post(
             "/api/v1/auth/setup",
             json={
                 "auth_enabled": True,
                 "admin_username": "weakpw_admin",
-                "admin_password": "NoSpecial1",
+                "admin_password": "short",
             },
         )
 
         assert response.status_code == 400
-        assert "special character" in response.json()["detail"].lower()
+        assert "8 characters" in response.json()["detail"].lower()
 
     @pytest.mark.asyncio
     @pytest.mark.integration
