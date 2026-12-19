@@ -84,6 +84,7 @@
 
 html {
   font-size: 14.4px;
+  scrollbar-gutter: stable;
 }
 
 :root {
@@ -691,4 +692,16 @@ body {
 
 .animate-marquee-bounce:hover {
   animation-play-state: paused;
+}
+
+/* Lock background page scrolling whenever a pop-up modal or drawer overlay is open */
+html:has(.fixed.inset-0:is([class*="z-40"], [class*="z-50"], [class*="z-["], [class*="bg-black"])) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+html:has(.fixed.inset-0:is([class*="z-40"], [class*="z-50"], [class*="z-["], [class*="bg-black"])) body,
+html:has(.fixed.inset-0:is([class*="z-40"], [class*="z-50"], [class*="z-["], [class*="bg-black"])) main {
+  overflow: hidden;
+  overscroll-behavior: none;
 }
