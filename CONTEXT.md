@@ -1,7 +1,7 @@
 # Bambuddy — Repository Context & Architecture Guide
 
 > **Self-hosted command center for Bambu Lab 3D printers — from a single printer to an entire print farm.**
-> Version source of truth: `APP_VERSION` in `backend/app/core/config.py`.
+> Version source of truth: `APP_VERSION` in `backend/app/core/config.py` (independent fork versioning starting at `1.0.0`, decoupled from upstream `maziggy/bambuddy`).
 
 ---
 

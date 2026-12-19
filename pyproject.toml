@@ -1,6 +1,6 @@
 [project]
 name = "bambuddy"
-version = "0.1.5"
+version = "1.0.0"
 description = "Archive and manage Bambu Lab 3MF files"
 requires-python = ">=3.10"
 

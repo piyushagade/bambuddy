@@ -6,8 +6,8 @@ from pathlib import Path
 from pydantic import Field
 from pydantic_settings import BaseSettings
 
-# Application version - single source of truth
-APP_VERSION = "1.2.5.7"
+# Application version - single source of truth (independent fork versioning)
+APP_VERSION = "1.0.0"
 GITHUB_REPO = "piyushagade/bambuddy"
 BUG_REPORT_RELAY_URL = os.environ.get("BUG_REPORT_RELAY_URL", "https://bambuddy.cool/api/bug-report")
 
