@@ -656,7 +656,8 @@ export function UsersManagerModal({
                         LDAP
                       </span>
                     )}
-                    {userItem.is_admin && (
+                    {userItem.is_admin &&
+                      !(userItem.groups ?? []).some((g) => g.name === 'Administrators') && (
                       <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-purple-500/20 text-purple-300">
                         Admin
                       </span>
