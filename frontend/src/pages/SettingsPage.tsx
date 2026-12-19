@@ -7624,7 +7624,7 @@ export function SettingsPage() {
                     Waive Project Requirement
                   </span>
                   <span className="text-xs text-bambu-gray block mt-0.5">
-                    Allow this user to queue and print models without selecting a project, even if their group requires one.
+                    Allow this user to queue and print models without selecting a project. By default, all non-admin users must associate prints with a project.
                   </span>
                 </div>
               </label>
@@ -7874,7 +7874,7 @@ export function SettingsPage() {
                   Waive Project Requirement
                 </span>
                 <span className="text-xs text-bambu-gray block mt-0.5">
-                  Allow this user to queue and print models without selecting a project, even if their group requires one.
+                  Allow this user to queue and print models without selecting a project. By default, all non-admin users must associate prints with a project.
                 </span>
               </div>
             </label>

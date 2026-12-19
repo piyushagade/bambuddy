@@ -709,5 +709,61 @@ async def test_delete_group_with_delete_users_guardrails(
     assert [g["id"] for g in multi_after["groups"]] == [g_spring["id"]]
 
 
+@pytest.mark.asyncio
+async def test_default_project_requirement_and_editable_operators_viewers(
+    async_client: AsyncClient, db_session: AsyncSession
+):
+    """Non-admin users require a project by default unless waived; Operators and Viewers are editable/removable."""
+    _, token = await _create_admin_with_token(db_session)
+    admin_headers = {"Authorization": f"Bearer {token}"}
+
+    groups_resp = await async_client.get("/api/v1/groups/", headers=admin_headers)
+    assert groups_resp.status_code == 200
+    groups_by_name = {g["name"]: g for g in groups_resp.json()}
+    assert groups_by_name["Administrators"]["is_system"] is True
+    assert groups_by_name["Operators"]["is_system"] is False
+    assert groups_by_name["Viewers"]["is_system"] is False
+
+    # Create a user in Operators only (no custom group, no waiver) -> requires_project must be True
+    op_id = groups_by_name["Operators"]["id"]
+    u_resp = await async_client.post(
+        "/api/v1/users/",
+        headers=admin_headers,
+        json={
+            "username": "op_user",
+            "password": "Password123!",
+            "group_ids": [op_id],
+        },
+    )
+    assert u_resp.status_code == 201, u_resp.text
+    assert u_resp.json()["requires_project"] is True
+
+    # Granting project_waiver exempts the user
+    waive_resp = await async_client.patch(
+        f"/api/v1/users/{u_resp.json()['id']}",
+        headers=admin_headers,
+        json={"project_waiver": True},
+    )
+    assert waive_resp.status_code == 200
+    assert waive_resp.json()["requires_project"] is False
+
+    # Operators and Viewers can be edited and deleted
+    viewers_id = groups_by_name["Viewers"]["id"]
+    edit_op = await async_client.patch(
+        f"/api/v1/groups/{op_id}",
+        headers=admin_headers,
+        json={"description": "Custom lab operators"},
+    )
+    assert edit_op.status_code == 200
+    assert edit_op.json()["description"] == "Custom lab operators"
+
+    del_viewers = await async_client.delete(
+        f"/api/v1/groups/{viewers_id}",
+        headers=admin_headers,
+    )
+    assert del_viewers.status_code == 204
+
+
+
 
 

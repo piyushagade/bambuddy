@@ -377,12 +377,7 @@ export function PrintModal({
     enabled: !!user && billingEnabled,
   });
 
-  const requiresProject = Boolean(
-    user &&
-      !user.is_admin &&
-      !user.project_waiver &&
-      (user.requires_project || (user.groups ?? []).some((g) => !g.is_expired && g.require_project)),
-  );
+  const requiresProject = Boolean(user && !user.is_admin && !user.project_waiver);
 
   const printableCostCenters = useMemo(
     () => (myCostCenters || []).filter((center: CostCenterSummary) => center.can_print && center.is_active),

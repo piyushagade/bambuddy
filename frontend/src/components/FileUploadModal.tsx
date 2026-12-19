@@ -64,12 +64,7 @@ export function FileUploadModal({
   const { user } = useAuth();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
-  const requiresProject = Boolean(
-    user &&
-      !user.is_admin &&
-      !user.project_waiver &&
-      (user.requires_project || (user.groups ?? []).some((g) => !g.is_expired && g.require_project)),
-  );
+  const requiresProject = Boolean(user && !user.is_admin && !user.project_waiver);
   const [selectedProjectId, setSelectedProjectId] = useState<number | null>(projectId ?? null);
   const [projectConfirmed, setProjectConfirmed] = useState<boolean>(() => projectId != null || !requiresProject);
   const [showCreateProjectModal, setShowCreateProjectModal] = useState(false);

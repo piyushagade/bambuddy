@@ -1,14 +1,180 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Save, Loader2, Search, Check, Minus, Shield, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Save, Loader2, Search, Check, Minus, Shield, AlertTriangle, Sparkles } from 'lucide-react';
 import { api } from '../api/client';
 import type { Permission, PermissionCategory } from '../api/client';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { UserExpirationField, datetimeLocalToIso, isoToDatetimeLocal } from '../components/UserExpirationField';
 import { useToast } from '../contexts/ToastContext';
+
+const GROUP_PERMISSION_TEMPLATES: Record<
+  'student' | 'operator' | 'viewer',
+  { label: string; description: string; permissions: Permission[] }
+> = {
+  student: {
+    label: 'Student / Lab User',
+    description: 'Upload files, create own projects, queue & print, view printers/camera, manage own archives',
+    permissions: [
+      'printers:read',
+      'printers:control',
+      'printers:files',
+      'printers:ams_rfid',
+      'printers:clear_plate',
+      'archives:read_own',
+      'archives:create',
+      'archives:update_own',
+      'archives:delete_own',
+      'archives:reprint_own',
+      'queue:read_own',
+      'queue:create',
+      'queue:update_own',
+      'queue:delete_own',
+      'queue:reorder',
+      'library:read_own',
+      'library:upload',
+      'library:update_own',
+      'library:delete_own',
+      'makerworld:view',
+      'makerworld:import',
+      'orca_cloud:auth',
+      'projects:read_own',
+      'projects:create',
+      'projects:update_own',
+      'projects:delete_own',
+      'filaments:read',
+      'inventory:read',
+      'inventory:view_assignments',
+      'inventory:forecast_read',
+      'camera:view',
+      'maintenance:read',
+      'kprofiles:read',
+      'notifications:user_email',
+      'ams_history:read',
+      'printer_sensor_history:read',
+      'stats:read',
+      'cost_centers:read_own',
+      'settings:read',
+      'websocket:connect',
+    ],
+  },
+  operator: {
+    label: 'Operator (Full Lab Control)',
+    description: 'Full printer, filament, inventory, smart plug, and pipeline control plus own jobs/files',
+    permissions: [
+      'printers:read',
+      'printers:create',
+      'printers:update',
+      'printers:delete',
+      'printers:control',
+      'printers:files',
+      'printers:ams_rfid',
+      'printers:clear_plate',
+      'archives:read_own',
+      'archives:create',
+      'archives:update_own',
+      'archives:delete_own',
+      'archives:reprint_own',
+      'queue:read_own',
+      'queue:create',
+      'queue:update_own',
+      'queue:delete_own',
+      'queue:reorder',
+      'library:read_own',
+      'library:upload',
+      'library:update_own',
+      'library:delete_own',
+      'makerworld:view',
+      'makerworld:import',
+      'orca_cloud:auth',
+      'projects:read_own',
+      'projects:create',
+      'projects:update_own',
+      'projects:delete_own',
+      'filaments:read',
+      'filaments:create',
+      'filaments:update',
+      'filaments:delete',
+      'inventory:read',
+      'inventory:create',
+      'inventory:update',
+      'inventory:delete',
+      'inventory:view_assignments',
+      'inventory:forecast_read',
+      'inventory:forecast_write',
+      'smart_plugs:read',
+      'smart_plugs:create',
+      'smart_plugs:update',
+      'smart_plugs:delete',
+      'smart_plugs:control',
+      'camera:view',
+      'maintenance:read',
+      'maintenance:create',
+      'maintenance:update',
+      'maintenance:delete',
+      'kprofiles:read',
+      'kprofiles:create',
+      'kprofiles:update',
+      'kprofiles:delete',
+      'notifications:read',
+      'notifications:create',
+      'notifications:update',
+      'notifications:delete',
+      'notifications:user_email',
+      'notification_templates:read',
+      'notification_templates:update',
+      'external_links:read',
+      'external_links:create',
+      'external_links:update',
+      'external_links:delete',
+      'discovery:scan',
+      'firmware:read',
+      'ams_history:read',
+      'printer_sensor_history:read',
+      'stats:read',
+      'system:read',
+      'cost_centers:read_own',
+      'settings:read',
+      'pipelines:read',
+      'pipelines:write',
+      'pipelines:run',
+      'websocket:connect',
+    ],
+  },
+  viewer: {
+    label: 'Viewer (Read-Only)',
+    description: 'Read-only access to printers, own archives/queue/library/projects, filaments, and stats',
+    permissions: [
+      'printers:read',
+      'archives:read_own',
+      'queue:read_own',
+      'library:read_own',
+      'projects:read_own',
+      'filaments:read',
+      'inventory:read',
+      'inventory:view_assignments',
+      'inventory:forecast_read',
+      'smart_plugs:read',
+      'camera:view',
+      'maintenance:read',
+      'kprofiles:read',
+      'notifications:read',
+      'notification_templates:read',
+      'external_links:read',
+      'firmware:read',
+      'ams_history:read',
+      'printer_sensor_history:read',
+      'stats:read',
+      'system:read',
+      'settings:read',
+      'pipelines:read',
+      'websocket:connect',
+      'makerworld:view',
+    ],
+  },
+};
 
 export function GroupEditPage() {
   const { id } = useParams<{ id: string }>();
@@ -42,6 +208,37 @@ export function GroupEditPage() {
     queryKey: ['permissions'],
     queryFn: () => api.getPermissions(),
   });
+
+  const { data: existingGroups = [] } = useQuery({
+    queryKey: ['groups'],
+    queryFn: () => api.getGroups(),
+  });
+
+  // Pre-seed new groups with the Student / Lab User permission template so
+  // admins don't have to manually check dozens of upload/queue/print boxes.
+  useEffect(() => {
+    if (!isEditing && permissionsData && !initialized) {
+      const validSet = new Set(permissionsData.all_permissions);
+      setPermissions(GROUP_PERMISSION_TEMPLATES.student.permissions.filter((p) => validSet.has(p)));
+      setInitialized(true);
+    }
+  }, [isEditing, permissionsData, initialized]);
+
+  const applyTemplate = (templateKey: keyof typeof GROUP_PERMISSION_TEMPLATES) => {
+    if (!permissionsData) return;
+    const validSet = new Set(permissionsData.all_permissions);
+    const tpl = GROUP_PERMISSION_TEMPLATES[templateKey];
+    setPermissions(tpl.permissions.filter((p) => validSet.has(p)));
+    showToast(`Applied "${tpl.label}" permission template`, 'success');
+  };
+
+  const applyGroupClone = (sourceGroupId: number) => {
+    const source = existingGroups.find((g) => g.id === sourceGroupId);
+    if (!source) return;
+    const validSet = new Set(permissionsData?.all_permissions ?? source.permissions);
+    setPermissions(source.permissions.filter((p) => validSet.has(p)));
+    showToast(`Copied permissions from "${source.name}"`, 'success');
+  };
 
   // Initialize form from fetched group data (once)
   if (isEditing && groupData && !initialized) {
@@ -340,6 +537,58 @@ export function GroupEditPage() {
                 </label>
               </div>
             </div>
+          </div>
+        </Card>
+      )}
+
+      {/* Permission Templates & Group Cloning */}
+      {!groupData?.is_system && (
+        <Card className="p-4 space-y-2.5">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-bambu-green" />
+              <span className="text-sm font-medium text-white">Permission Templates</span>
+              <span className="text-xs text-bambu-gray">
+                Seed permissions with one click, then customize individual checkboxes below
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            {(Object.keys(GROUP_PERMISSION_TEMPLATES) as Array<keyof typeof GROUP_PERMISSION_TEMPLATES>).map((key) => {
+              const tpl = GROUP_PERMISSION_TEMPLATES[key];
+              return (
+                <Button
+                  key={key}
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => applyTemplate(key)}
+                  title={tpl.description}
+                >
+                  {tpl.label}
+                </Button>
+              );
+            })}
+            {existingGroups.length > 0 && (
+              <select
+                value=""
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  if (val) applyGroupClone(val);
+                }}
+                aria-label="Copy permissions from existing group"
+                className="bg-bambu-dark-secondary border border-bambu-dark-tertiary rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-bambu-green"
+              >
+                <option value="">Copy from existing group...</option>
+                {existingGroups
+                  .filter((g) => !isEditing || g.id !== Number(id))
+                  .map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name} ({g.permissions.length} perms)
+                    </option>
+                  ))}
+              </select>
+            )}
           </div>
         </Card>
       )}

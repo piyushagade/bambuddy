@@ -1873,12 +1873,7 @@ export function FileManagerPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const requiresProject = Boolean(
-    user &&
-      !user.is_admin &&
-      !user.project_waiver &&
-      (user.requires_project || (user.groups ?? []).some((g) => !g.is_expired && g.require_project)),
-  );
+  const requiresProject = Boolean(user && !user.is_admin && !user.project_waiver);
 
   // Read folder ID from URL query parameter
   const folderIdFromUrl = searchParams.get('folder');

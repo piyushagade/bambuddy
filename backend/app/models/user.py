@@ -133,18 +133,14 @@ class User(Base):
 
     @property
     def requires_project_for_print(self) -> bool:
-        """Return True if the user must associate queued prints with an accessible Project.
+        """Return True if the user must associate queued/printed jobs with an accessible Project.
 
-        Exemptions:
-        - Admins (`is_admin`) never require a project.
-        - Users granted an individual `project_waiver` by an admin are exempt.
-        - Otherwise: requires a project if ANY active group the user belongs to
-          has `require_project=True`.
+        All non-admin users require a project by default unless granted an
+        individual `project_waiver` by an admin.
         """
         if self.is_admin or bool(getattr(self, "project_waiver", False)):
             return False
-        active_groups = [g for g in self.groups if not getattr(g, "is_expired", False)]
-        return any(bool(getattr(g, "require_project", False)) for g in active_groups)
+        return True
 
     def get_permissions(self) -> set[str]:
         """Get all permissions from all groups the user belongs to.

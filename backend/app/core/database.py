@@ -6368,14 +6368,25 @@ async def seed_default_groups():
     }
 
     async with async_session() as session:
+        from backend.app.models.settings import Settings
+
         # Get existing groups
         result = await session.execute(select(Group))
         existing_groups = {group.name: group for group in result.scalars().all()}
+
+        # Track whether Operators/Viewers have already been seeded once so that
+        # if an admin intentionally deletes or renames them, they are not
+        # recreated on subsequent server restarts.
+        seeded_flag = (
+            await session.execute(select(Settings).where(Settings.key == "_default_operator_viewer_seeded_v1"))
+        ).scalar_one_or_none()
 
         # Create default groups if they don't exist
         groups_created = []
         for group_name, group_config in DEFAULT_GROUPS.items():
             if group_name not in existing_groups:
+                if group_name != "Administrators" and seeded_flag is not None:
+                    continue
                 group = Group(
                     name=group_name,
                     description=group_config["description"],
@@ -6481,11 +6492,24 @@ async def seed_default_groups():
             if updated:
                 group.permissions = new_permissions
 
+        if seeded_flag is None:
+            session.add(Settings(key="_default_operator_viewer_seeded_v1", value="true"))
+
+        # One-time migration: unlock Operators and Viewers so admins can edit or delete them
+        unlock_flag = (
+            await session.execute(select(Settings).where(Settings.key == "_unlock_operator_viewer_groups_v1_done"))
+        ).scalar_one_or_none()
+        if unlock_flag is None:
+            for gname in ("Operators", "Viewers"):
+                grp = existing_groups.get(gname)
+                if grp is not None and grp.is_system:
+                    grp.is_system = False
+                    logger.info("Unlocked group '%s' (is_system=False) so it can be edited/deleted", gname)
+            session.add(Settings(key="_unlock_operator_viewer_groups_v1_done", value="true"))
+
         await session.commit()
 
         # One-time backfill: set require_project=True on existing custom/course groups
-        from backend.app.models.settings import Settings
-
         req_proj_flag = (
             await session.execute(select(Settings).where(Settings.key == "_backfill_group_require_project_v2_done"))
         ).scalar_one_or_none()
