@@ -6970,7 +6970,8 @@ export function SettingsPage() {
                             <p className="text-xs text-bambu-gray">@{user.username}</p>
                           )}
                           <div className="flex flex-wrap gap-1 mt-2">
-                            {user.is_admin && (
+                            {user.is_admin &&
+                              !(user.groups ?? []).some((g) => g.name === 'Administrators') && (
                               <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300">
                                 {t('settings.admin')}
                               </span>
@@ -7099,7 +7100,8 @@ export function SettingsPage() {
                                       LDAP
                                     </span>
                                   )}
-                                  {userItem.is_admin && (
+                                  {userItem.is_admin &&
+                                    !(userItem.groups ?? []).some((g) => g.name === 'Administrators') && (
                                     <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300">
                                       {t('settings.admin')}
                                     </span>

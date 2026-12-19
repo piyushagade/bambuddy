@@ -184,47 +184,16 @@ describe('Layout with announcements', () => {
     );
   });
 
-  it('keeps the entry with nothing published, opening an empty list', async () => {
-    // The entry is where announcements live, not a notice that one arrived: it
-    // stays for whoever may see them, with no count and no banner.
+  it('does not render an announcements entry in the 3-dot menu', async () => {
     render(<Layout />);
     fireEvent.click(await screen.findByRole('button', { name: 'More options' }));
-    const entry = await screen.findByRole('button', { name: /announcements/i });
-    expect(within(entry).queryByText(/\d/)).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('menu')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: /announcements/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    fireEvent.click(entry);
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('No announcements right now.')).toBeInTheDocument();
   });
 
-  it('shows no entry for someone who may not see announcements', async () => {
-    server.use(
-      http.get('/api/v1/announcements', () => HttpResponse.json({ visible: false, announcements: [] }))
-    );
-    render(<Layout />);
-    fireEvent.click(await screen.findByRole('button', { name: 'More options' }));
-    await waitFor(() => expect(screen.getAllByTitle(/System/).length).toBeGreaterThan(0));
-    expect(screen.queryByRole('button', { name: /announcements/i })).not.toBeInTheDocument();
-  });
-
-  it('keeps the entry for history alone, with no count and no banner', async () => {
-    server.use(
-      http.get('/api/v1/announcements', () =>
-        HttpResponse.json({
-          visible: true,
-          announcements: [announcement({ id: 'old', level: 'critical', archived: true })],
-        })
-      )
-    );
-    render(<Layout />);
-    fireEvent.click(await screen.findByRole('button', { name: 'More options' }));
-    const entry = await screen.findByRole('button', { name: /announcements/i });
-    expect(within(entry).queryByText('1')).not.toBeInTheDocument();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
-
-  it('shows the entry with an unread count, the banner for important, and opens the list', async () => {
+  it('shows the banner for important announcements and opens the panel from the banner', async () => {
     let reads: string[] = [];
     server.use(
       http.get('/api/v1/announcements', () =>
@@ -243,25 +212,14 @@ describe('Layout with announcements', () => {
     );
     render(<Layout />);
 
-    const moreBtn = await screen.findByRole('button', { name: 'More options' });
-    await waitFor(() => expect(within(moreBtn).getByText('2')).toBeInTheDocument());
-    fireEvent.click(moreBtn);
-
-    const entry = await screen.findByRole('button', { name: /announcements/i });
-    expect(within(entry).getByText('2')).toBeInTheDocument();
     // Only the important one earns a banner.
-    expect(screen.getByRole('status')).toHaveTextContent('Breaking change in 2.0');
+    const banner = await screen.findByRole('status');
+    expect(banner).toHaveTextContent('Breaking change in 2.0');
     expect(screen.queryByText('Testers wanted')).not.toBeInTheDocument();
 
-    fireEvent.click(entry);
+    fireEvent.click(within(banner).getByRole('button', { name: 'Read more' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Testers wanted')).toBeInTheDocument();
-    // Opening the panel reads nothing; opening a message reads that one.
-    expect(reads).toEqual([]);
-    fireEvent.click(within(dialog).getByRole('button', { name: /Breaking change in 2.0/ }));
     await waitFor(() => expect(reads).toEqual(['imp']));
-    // Read now: its banner is gone, the info one is still unread.
-    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
-    expect(within(dialog).getAllByText('New')).toHaveLength(1);
   });
 });

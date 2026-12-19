@@ -697,19 +697,6 @@ export function Layout() {
         aria-expanded={showFooterMenu}
       >
         <MoreHorizontal className="w-5 h-5" />
-        {bugReportLogging ? (
-          <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-bambu-dark-secondary animate-pulse" />
-        ) : (
-          announcementsVisible && unreadAnnouncements.length > 0 && (
-            compactBadge ? (
-              <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-bambu-green ring-2 ring-bambu-dark-secondary" />
-            ) : (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-bold rounded-full bg-bambu-green text-white">
-                {unreadAnnouncements.length}
-              </span>
-            )
-          )
-        )}
       </button>
 
       {showFooterMenu && (
@@ -736,81 +723,7 @@ export function Layout() {
               )}
             </div>
           )}
-          {announcementsVisible && (
-            <button
-              onClick={() => {
-                setShowFooterMenu(false);
-                openAnnouncements();
-              }}
-              className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-bambu-dark-tertiary transition-colors text-sm text-bambu-gray-light hover:text-white text-left"
-              title={t('announcements.title')}
-              aria-label={
-                unreadAnnouncements.length > 0
-                  ? t('announcements.unread', { count: unreadAnnouncements.length })
-                  : t('announcements.title')
-              }
-            >
-              <Megaphone className="w-4 h-4 flex-shrink-0" />
-              <span className="flex-1 truncate">{t('announcements.title')}</span>
-              {unreadAnnouncements.length > 0 && (
-                <span className="min-w-[18px] h-[18px] px-1.5 flex items-center justify-center text-[10px] font-bold rounded-full bg-bambu-green text-white">
-                  {unreadAnnouncements.length}
-                </span>
-              )}
-            </button>
-          )}
-          {hasPermission('system:read') ? (
-            <NavLink
-              to="/system"
-              onClick={() => setShowFooterMenu(false)}
-              className={({ isActive }) =>
-                `w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-bambu-dark-tertiary transition-colors text-sm ${
-                  isActive ? 'text-bambu-green' : 'text-bambu-gray-light hover:text-white'
-                }`
-              }
-              title={t('nav.system')}
-            >
-              <Info className="w-4 h-4 flex-shrink-0" />
-              <span className="truncate">{t('nav.system')}</span>
-            </NavLink>
-          ) : (
-            <span
-              className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-bambu-gray/50 cursor-not-allowed"
-              title="You do not have permission to view system information"
-            >
-              <Info className="w-4 h-4 flex-shrink-0" />
-              <span className="truncate">{t('nav.system')}</span>
-            </span>
-          )}
           <InstallAppButton variant="menuItem" onInstalled={() => setShowFooterMenu(false)} />
-          <button
-            onClick={() => {
-              setShowFooterMenu(false);
-              setMobileDrawerOpen(false);
-              setBugReportOpen(true);
-            }}
-            className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-bambu-dark-tertiary transition-colors text-sm text-left ${
-              bugReportLogging ? 'text-amber-500' : 'text-bambu-gray-light hover:text-white'
-            }`}
-            title={bugReportLogging ? t('bugReport.resumeReport') : t('bugReport.title')}
-            aria-label={bugReportLogging ? t('bugReport.resumeReport') : t('bugReport.title')}
-          >
-            <Bug className={`w-4 h-4 flex-shrink-0 ${bugReportLogging ? 'text-amber-500 animate-pulse' : 'text-red-500'}`} />
-            <span className="truncate">
-              {bugReportLogging ? t('bugReport.resumeReport') : t('bugReport.title')}
-            </span>
-          </button>
-          <a
-            href="https://github.com/maziggy/bambuddy"
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => setShowFooterMenu(false)}
-            className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-bambu-dark-tertiary transition-colors text-sm text-bambu-gray-light hover:text-white"
-            title={t('nav.viewOnGithub')}
-          >
-            <Github className="w-4 h-4 flex-shrink-0" />
-            <span className="truncate">{t('nav.viewOnGithub')}</span>
-          </a>
           <button
             onClick={() => {
               setShowFooterMenu(false);

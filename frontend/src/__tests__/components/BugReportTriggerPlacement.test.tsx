@@ -103,7 +103,7 @@ describe('bug-report trigger placement', () => {
     expect(floatingDisc()).toBeUndefined();
   });
 
-  it('puts the trigger in the sidebar 3-dot menu and frees the corner on desktop', async () => {
+  it('omits the floating disc and sidebar 3-dot bug report trigger on desktop', async () => {
     stubViewport(1440);
     render(<Layout />);
 
@@ -114,13 +114,10 @@ describe('bug-report trigger placement', () => {
     const sidebar = document.querySelector('aside')!;
     fireEvent.click(within(sidebar).getByRole('button', { name: 'More options' }));
 
-    const reportBtn = await waitFor(() =>
-      within(sidebar).getByRole('button', { name: /report a bug|bug/i }),
-    );
-    expect(reportBtn).toBeInTheDocument();
-
-    fireEvent.click(reportBtn);
-    await waitFor(() => expect(document.getElementById('bug-report-modal')).toBeInTheDocument());
+    await waitFor(() => {
+      expect(within(sidebar).getByRole('menu')).toBeInTheDocument();
+    });
+    expect(within(sidebar).queryByRole('button', { name: /report a bug|bug/i })).toBeNull();
   });
 
   it('opens the same panel from the header trigger', async () => {

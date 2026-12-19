@@ -374,7 +374,8 @@ export function UsersPage() {
                     </td>
                     <td className="px-6 py-4 text-sm">
                       <div className="flex flex-wrap gap-1">
-                        {user.is_admin && (
+                        {user.is_admin &&
+                          !(user.groups ?? []).some((g) => g.name === 'Administrators') && (
                           <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300">
                             {t('users.admin')}
                           </span>
