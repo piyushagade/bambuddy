@@ -494,6 +494,63 @@ describe('Layout', () => {
         setAuthToken(priorToken, 'session');
       }
     });
+
+    it('opens server update progress popup when Update Server is clicked', async () => {
+      const priorToken = getAuthToken();
+      server.use(
+        http.get('/api/v1/auth/status', () =>
+          HttpResponse.json({ auth_enabled: true, requires_setup: false }),
+        ),
+        http.get('/api/v1/auth/me', () =>
+          HttpResponse.json({
+            id: 1,
+            username: 'admin',
+            role: 'admin',
+            is_active: true,
+            is_admin: true,
+            groups: [],
+            permissions: ['system:read'],
+            created_at: '2026-01-01T00:00:00Z',
+          }),
+        ),
+        http.post('/api/v1/updates/pull-fork', () =>
+          HttpResponse.json({ success: true, message: 'Server update started...' }),
+        ),
+        http.get('/api/v1/updates/fork-status', () =>
+          HttpResponse.json({
+            in_progress: true,
+            step: 'fetching',
+            message: 'Fetching latest changes from origin...',
+            old_commit: 'abc1234',
+            new_commit: null,
+            error: null,
+          }),
+        ),
+      );
+      setAuthToken('test-token', 'session');
+
+      try {
+        render(<Layout />);
+
+        const moreBtn = await screen.findByRole('button', { name: 'More options' });
+        moreBtn.click();
+
+        const updateBtn = await screen.findByTitle('Update Server (Pull & Restart)');
+        updateBtn.click();
+
+        const modal = await screen.findByTestId('server-update-modal');
+        expect(modal).toBeInTheDocument();
+        expect(modal).toHaveTextContent('Updating Server');
+        expect(modal).toHaveTextContent('Pulling latest changes from Git');
+
+        await waitFor(() => {
+          expect(modal).toHaveTextContent('Fetching latest changes from origin...');
+          expect(modal).toHaveTextContent('abc1234');
+        });
+      } finally {
+        setAuthToken(priorToken, 'session');
+      }
+    });
   });
 
   describe('plate detection alert modal', () => {

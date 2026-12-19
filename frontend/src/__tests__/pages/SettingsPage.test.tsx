@@ -1065,6 +1065,43 @@ describe('SettingsPage', () => {
         expect(screen.getByText('Create Key')).toBeInTheDocument();
       });
     });
+
+    it('can switch directly from General to Authentication tab', async () => {
+      server.use(
+        http.get('/api/v1/auth/status', () =>
+          HttpResponse.json({ auth_enabled: true, requires_setup: false }),
+        ),
+        http.get('/api/v1/auth/me', () =>
+          HttpResponse.json({
+            id: 1,
+            username: 'admin',
+            role: 'admin',
+            is_active: true,
+            is_admin: true,
+            groups: [{ id: 1, name: 'Administrators' }],
+            permissions: [],
+            created_at: '2026-01-01T00:00:00Z',
+          }),
+        ),
+        http.get('/api/v1/users/', () => HttpResponse.json([])),
+        http.get('/api/v1/groups/', () => HttpResponse.json([])),
+      );
+      setAuthToken('test-token');
+
+      const user = userEvent.setup();
+      render(<SettingsPage />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Date Format')).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole('button', { name: /Authentication/i }));
+
+      await waitFor(() => {
+        expect(window.location.search).toContain('tab=users');
+        expect(screen.getByText('Session Policy')).toBeInTheDocument();
+      });
+    });
   });
 
   describe('SpoolBuddy tab badge', () => {

@@ -262,8 +262,9 @@ export function SettingsPage() {
   // stay in sync (handle legacy ?tab=email → users tab + email sub-tab).
   const tabParam = searchParams.get('tab');
   const isLegacyEmailTab = tabParam === 'email';
-  const initialTab = isLegacyEmailTab ? 'users' : (tabParam && validTabs.includes(tabParam as TabType) ? tabParam as TabType : 'general');
-  const [activeTab, setActiveTab] = useState<TabType>(initialTab);
+  const activeTab: TabType = isLegacyEmailTab
+    ? 'users'
+    : (tabParam && validTabs.includes(tabParam as TabType) ? (tabParam as TabType) : 'general');
   const [usersSubTab, setUsersSubTab] = useState<UsersSubTab>(isLegacyEmailTab ? 'email' : 'users');
   // Workflow tab sub-tabs (#1425): 'dispatch' = current Workflow content,
   // 'pipelines' = Slicer Pipelines management. URL: ?tab=queue&sub=pipelines.
@@ -271,45 +272,43 @@ export function SettingsPage() {
     tabParam === 'queue' && searchParams.get('sub') === 'pipelines' ? 'pipelines' : 'dispatch';
   const [queueSubTab, setQueueSubTab] = useState<'dispatch' | 'pipelines'>(initialQueueSub);
 
-  // Sync activeTab when URL ?tab= parameter changes while already on /settings
+  // Sync usersSubTab when URL ?tab= parameter changes while already on /settings
   useEffect(() => {
-    const nextTab = tabParam === 'email'
-      ? 'users'
-      : (tabParam && validTabs.includes(tabParam as TabType) ? (tabParam as TabType) : 'general');
-    setActiveTab(nextTab);
     if (tabParam === 'email') {
       setUsersSubTab('email');
-    } else if (nextTab === 'users') {
+    } else if (activeTab === 'users') {
       setUsersSubTab('users');
     }
-  }, [tabParam]);
+  }, [tabParam, activeTab]);
 
   // Update URL when tab changes
   const handleTabChange = (tab: TabType) => {
+    const nextParams = new URLSearchParams(searchParams);
     if (tab === 'users') {
       setUsersSubTab('users');
     }
     if (tab === 'queue') {
       setQueueSubTab('dispatch');
-      searchParams.delete('sub');
+      nextParams.delete('sub');
     }
     if (tab === 'general') {
-      searchParams.delete('tab');
+      nextParams.delete('tab');
     } else {
-      searchParams.set('tab', tab);
+      nextParams.set('tab', tab);
     }
-    setSearchParams(searchParams, { replace: true });
+    setSearchParams(nextParams, { replace: true });
   };
 
   // Switch the Workflow tab's sub-tab and reflect it in the URL so deep-links work.
   const handleQueueSubTabChange = (sub: 'dispatch' | 'pipelines') => {
     setQueueSubTab(sub);
+    const nextParams = new URLSearchParams(searchParams);
     if (sub === 'pipelines') {
-      searchParams.set('sub', 'pipelines');
+      nextParams.set('sub', 'pipelines');
     } else {
-      searchParams.delete('sub');
+      nextParams.delete('sub');
     }
-    setSearchParams(searchParams, { replace: true });
+    setSearchParams(nextParams, { replace: true });
   };
   const [showCreateAPIKey, setShowCreateAPIKey] = useState(false);
   const [newAPIKeyName, setNewAPIKeyName] = useState('');

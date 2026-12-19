@@ -1025,18 +1025,29 @@ async def _delayed_service_restart() -> None:
     os._exit(1)
 
 
-@router.post("/pull-fork")
-async def pull_fork_update(
-    _: User | None = RequireAdminIfAuthEnabled(),
-):
-    """Pull latest changes from origin/main, update Python dependencies, and restart the service."""
+_fork_update_status: dict[str, Any] = {
+    "in_progress": False,
+    "step": "idle",
+    "message": "",
+    "old_commit": None,
+    "new_commit": None,
+    "error": None,
+}
+
+
+async def _run_fork_update() -> None:
+    """Background task to pull latest changes, install dependencies, and restart."""
+    global _fork_update_status
     app_dir = settings.app_dir
     git_path = _find_executable("git")
     if not git_path:
-        return {
-            "success": False,
+        _fork_update_status.update({
+            "in_progress": False,
+            "step": "error",
             "message": "Could not find git executable on the server.",
-        }
+            "error": "Could not find git executable on the server.",
+        })
+        return
 
     git_config = ["-c", f"safe.directory={app_dir}"]
 
@@ -1056,69 +1067,134 @@ async def pull_fork_update(
             err.decode(errors="replace").strip() if err else "",
         )
 
-    _, old_commit, _ = await _run_git("rev-parse", "--short", "HEAD")
-    _, branch, _ = await _run_git("rev-parse", "--abbrev-ref", "HEAD")
-    if not branch or branch == "HEAD":
-        branch = "main"
+    try:
+        _fork_update_status.update({
+            "step": "fetching",
+            "message": "Fetching latest changes from origin...",
+        })
+        _, old_commit, _ = await _run_git("rev-parse", "--short", "HEAD")
+        _, branch, _ = await _run_git("rev-parse", "--abbrev-ref", "HEAD")
+        if not branch or branch == "HEAD":
+            branch = "main"
+        _fork_update_status["old_commit"] = old_commit
 
-    rc, _, err = await _run_git("fetch", "--prune", "origin")
-    if rc != 0:
-        if "Permission denied" in err:
-            return {
-                "success": False,
-                "message": (
-                    f"Permission denied accessing .git in {app_dir}. "
-                    f"Run once on the server: sudo chown -R bambuddy:bambuddy {app_dir}"
-                ),
-            }
-        return {
-            "success": False,
-            "message": f"git fetch failed: {err or 'unknown error'}",
-        }
+        rc, _, err = await _run_git("fetch", "--prune", "origin")
+        if rc != 0:
+            msg = (
+                f"Permission denied accessing .git in {app_dir}. "
+                f"Run once on the server: sudo chown -R bambuddy:bambuddy {app_dir}"
+                if "Permission denied" in err
+                else f"git fetch failed: {err or 'unknown error'}"
+            )
+            _fork_update_status.update({
+                "in_progress": False,
+                "step": "error",
+                "message": msg,
+                "error": msg,
+            })
+            return
 
-    rc, _, err = await _run_git("reset", "--hard", f"origin/{branch}")
-    if rc != 0:
-        if "Permission denied" in err:
-            return {
-                "success": False,
-                "message": (
-                    f"Permission denied resetting files in {app_dir}. "
-                    f"Run once on the server: sudo chown -R bambuddy:bambuddy {app_dir}"
-                ),
-            }
-        return {
-            "success": False,
-            "message": f"git reset failed: {err or 'unknown error'}",
-        }
+        _fork_update_status.update({
+            "step": "resetting",
+            "message": f"Applying updates from origin/{branch}...",
+        })
+        rc, _, err = await _run_git("reset", "--hard", f"origin/{branch}")
+        if rc != 0:
+            msg = (
+                f"Permission denied resetting files in {app_dir}. "
+                f"Run once on the server: sudo chown -R bambuddy:bambuddy {app_dir}"
+                if "Permission denied" in err
+                else f"git reset failed: {err or 'unknown error'}"
+            )
+            _fork_update_status.update({
+                "in_progress": False,
+                "step": "error",
+                "message": msg,
+                "error": msg,
+            })
+            return
 
-    _, new_commit, _ = await _run_git("rev-parse", "--short", "HEAD")
+        _, new_commit, _ = await _run_git("rev-parse", "--short", "HEAD")
+        _fork_update_status["new_commit"] = new_commit
 
-    # Install any updated Python dependencies in the active virtualenv
-    if (app_dir / "requirements.txt").exists():
-        pip_proc = await asyncio.create_subprocess_exec(
-            sys.executable,
-            "-m",
-            "pip",
-            "install",
-            "-r",
-            "requirements.txt",
-            "-q",
-            cwd=str(app_dir),
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+        # Install any updated Python dependencies in the active virtualenv
+        if (app_dir / "requirements.txt").exists():
+            _fork_update_status.update({
+                "step": "installing_deps",
+                "message": "Updating Python dependencies...",
+            })
+            pip_proc = await asyncio.create_subprocess_exec(
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "-r",
+                "requirements.txt",
+                "-q",
+                cwd=str(app_dir),
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            await pip_proc.communicate()
+
+        summary = (
+            f"Already at {new_commit}; restarting service..."
+            if old_commit == new_commit
+            else f"Updated {old_commit} → {new_commit}; restarting service..."
         )
-        await pip_proc.communicate()
+        _fork_update_status.update({
+            "in_progress": False,
+            "step": "restarting",
+            "message": summary,
+        })
+        asyncio.create_task(_delayed_service_restart())
+    except Exception as exc:
+        msg = f"Update failed: {exc}"
+        _fork_update_status.update({
+            "in_progress": False,
+            "step": "error",
+            "message": msg,
+            "error": msg,
+        })
 
-    asyncio.create_task(_delayed_service_restart())
 
-    summary = (
-        f"Already at {new_commit}; restarting service..."
-        if old_commit == new_commit
-        else f"Updated {old_commit} → {new_commit}; restarting service..."
-    )
+@router.get("/fork-status")
+async def get_fork_update_status(
+    _: User | None = RequireAdminIfAuthEnabled(),
+):
+    """Get current progress of a fork pull-and-restart update."""
+    return _fork_update_status
+
+
+@router.post("/pull-fork")
+async def pull_fork_update(
+    _: User | None = RequireAdminIfAuthEnabled(),
+):
+    """Pull latest changes from origin/main, update Python dependencies, and restart the service."""
+    if _fork_update_status.get("in_progress"):
+        return {
+            "success": True,
+            "already_running": True,
+            "message": _fork_update_status.get("message") or "Update already in progress...",
+        }
+
+    git_path = _find_executable("git")
+    if not git_path:
+        return {
+            "success": False,
+            "message": "Could not find git executable on the server.",
+        }
+
+    _fork_update_status.update({
+        "in_progress": True,
+        "step": "fetching",
+        "message": "Starting server update...",
+        "old_commit": None,
+        "new_commit": None,
+        "error": None,
+    })
+    asyncio.create_task(_run_fork_update())
     return {
         "success": True,
-        "old_commit": old_commit,
-        "new_commit": new_commit,
-        "message": summary,
+        "message": "Server update started...",
     }

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Printer, Archive, ListOrdered, BarChart3, Cloud, Settings, Sun, Moon, Monitor, ChevronLeft, ChevronRight, Keyboard, Github, ArrowUpCircle, Wrench, FolderKanban, FolderOpen, X, Menu, Info, Plug, Bug, LogOut, Key, Loader2, Disc3, ShieldAlert, Globe, Bell, Receipt, Megaphone, MoreHorizontal, type LucideIcon } from 'lucide-react';
+import { LayoutDashboard, Printer, Archive, ListOrdered, BarChart3, Cloud, Settings, Sun, Moon, Monitor, ChevronLeft, ChevronRight, Keyboard, Github, ArrowUpCircle, Wrench, FolderKanban, FolderOpen, X, Menu, Info, Plug, Bug, LogOut, Key, Loader2, Disc3, ShieldAlert, Globe, Bell, Receipt, Megaphone, MoreHorizontal, CheckCircle2, Circle, AlertCircle, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../contexts/ThemeContext';
 import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
@@ -108,37 +108,52 @@ export function Layout() {
   const { user, isAdmin, authEnabled, logout, hasPermission, hasAnyPermission, loading: authLoading } = useAuth();
   const { showToast } = useToast();
   const [pullingForkUpdate, setPullingForkUpdate] = useState(false);
+  const [showForkUpdateModal, setShowForkUpdateModal] = useState(false);
+  const [forkUpdateStep, setForkUpdateStep] = useState<
+    'starting' | 'fetching' | 'resetting' | 'installing_deps' | 'restarting' | 'waiting_reconnect' | 'reloading' | 'error'
+  >('starting');
+  const [forkUpdateMessage, setForkUpdateMessage] = useState('');
+  const [forkUpdateCommits, setForkUpdateCommits] = useState<{ old?: string | null; new?: string | null }>({});
+  const [forkUpdateError, setForkUpdateError] = useState<string | null>(null);
+  const forkPollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (forkPollTimerRef.current) clearTimeout(forkPollTimerRef.current);
+    };
+  }, []);
 
   const handlePullForkUpdate = useCallback(async () => {
     if (pullingForkUpdate) return;
     setPullingForkUpdate(true);
     setShowFooterMenu(false);
-    try {
-      const res = await api.pullForkUpdate();
-      if (!res.success) {
-        showToast(res.message || 'Failed to update server', 'error');
-        setPullingForkUpdate(false);
-        return;
-      }
-      showToast(res.message || 'Updating & restarting server...', 'success');
-      // Wait for systemd RestartSec=5 and poll until server responds again, then clear SW cache and reload
-      const clearCachesAndReload = async () => {
-        try {
-          if ('caches' in window) {
-            const keys = await window.caches.keys();
-            await Promise.all(keys.map((k) => window.caches.delete(k)));
-          }
-          if ('serviceWorker' in navigator) {
-            const regs = await navigator.serviceWorker.getRegistrations();
-            await Promise.all(regs.map((r) => r.update()));
-          }
-        } catch {
-          // ignore cache cleanup errors
+    setShowForkUpdateModal(true);
+    setForkUpdateStep('starting');
+    setForkUpdateMessage(t('nav.startingServerUpdate', { defaultValue: 'Starting server update...' }));
+    setForkUpdateCommits({});
+    setForkUpdateError(null);
+
+    const clearCachesAndReload = async () => {
+      setForkUpdateStep('reloading');
+      setForkUpdateMessage(t('nav.reloadingApp', { defaultValue: 'Clearing cache and reloading...' }));
+      try {
+        if ('caches' in window) {
+          const keys = await window.caches.keys();
+          await Promise.all(keys.map((k) => window.caches.delete(k)));
         }
-        window.location.reload();
-      };
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.update()));
+        }
+      } catch {
+        // ignore cache cleanup errors
+      }
+      window.location.reload();
+    };
+
+    const startReconnectPoll = () => {
       const start = Date.now();
-      const poll = async () => {
+      const pollReconnect = async () => {
         if (Date.now() - start > 45000) {
           await clearCachesAndReload();
           return;
@@ -147,16 +162,68 @@ export function Layout() {
           await api.getVersion();
           await clearCachesAndReload();
         } catch {
-          setTimeout(poll, 1500);
+          forkPollTimerRef.current = setTimeout(pollReconnect, 1500);
         }
       };
-      setTimeout(poll, 6500);
+      forkPollTimerRef.current = setTimeout(() => {
+        setForkUpdateStep('waiting_reconnect');
+        setForkUpdateMessage(t('nav.waitingForServer', { defaultValue: 'Waiting for server to come back online...' }));
+        pollReconnect();
+      }, 4500);
+    };
+
+    try {
+      const res = await api.pullForkUpdate();
+      if (!res.success) {
+        const msg = res.message || 'Failed to update server';
+        setForkUpdateStep('error');
+        setForkUpdateError(msg);
+        setForkUpdateMessage(msg);
+        setPullingForkUpdate(false);
+        return;
+      }
+
+      const pollStatus = async () => {
+        try {
+          const status = await api.getForkUpdateStatus();
+          if (status.old_commit || status.new_commit) {
+            setForkUpdateCommits({ old: status.old_commit, new: status.new_commit });
+          }
+          if (status.message) {
+            setForkUpdateMessage(status.message);
+          }
+          if (status.step === 'error') {
+            setForkUpdateStep('error');
+            setForkUpdateError(status.error || status.message || 'Update failed');
+            setPullingForkUpdate(false);
+            return;
+          }
+          if (status.step === 'restarting') {
+            setForkUpdateStep('restarting');
+            startReconnectPoll();
+            return;
+          }
+          if (status.step !== 'idle') {
+            setForkUpdateStep(status.step);
+          }
+          forkPollTimerRef.current = setTimeout(pollStatus, 600);
+        } catch {
+          // Server may have already restarted mid-poll
+          setForkUpdateStep('waiting_reconnect');
+          setForkUpdateMessage(t('nav.waitingForServer', { defaultValue: 'Waiting for server to come back online...' }));
+          startReconnectPoll();
+        }
+      };
+
+      forkPollTimerRef.current = setTimeout(pollStatus, 400);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to trigger update';
-      showToast(message, 'error');
+      setForkUpdateStep('error');
+      setForkUpdateError(message);
+      setForkUpdateMessage(message);
       setPullingForkUpdate(false);
     }
-  }, [pullingForkUpdate, showToast]);
+  }, [pullingForkUpdate, t]);
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
   const [changePasswordData, setChangePasswordData] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
   const [changePasswordLoading, setChangePasswordLoading] = useState(false);
@@ -1333,6 +1400,143 @@ export function Layout() {
           </Card>
         </div>
       )}
+      {/* Server Update Progress Modal */}
+      {showForkUpdateModal && (
+        <div
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4"
+          data-testid="server-update-modal"
+          onClick={() => {
+            if (forkUpdateStep === 'error') {
+              setShowForkUpdateModal(false);
+            }
+          }}
+        >
+          <Card
+            className="w-full max-w-md"
+            onClick={(e: React.MouseEvent) => e.stopPropagation()}
+          >
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  {forkUpdateStep === 'error' ? (
+                    <AlertCircle className="w-5 h-5 text-red-500" />
+                  ) : (
+                    <ArrowUpCircle className="w-5 h-5 text-bambu-green" />
+                  )}
+                  <h2 className="text-lg font-semibold text-white">
+                    {forkUpdateStep === 'error'
+                      ? t('nav.updateFailed', { defaultValue: 'Server Update Failed' })
+                      : t('nav.updatingServerTitle', { defaultValue: 'Updating Server' })}
+                  </h2>
+                </div>
+                {forkUpdateStep === 'error' && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowForkUpdateModal(false)}
+                    aria-label={t('common.close', { defaultValue: 'Close' })}
+                  >
+                    <X className="w-5 h-5" />
+                  </Button>
+                )}
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                {(forkUpdateCommits.old || forkUpdateCommits.new) && (
+                  <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-bambu-dark-secondary border border-bambu-dark-tertiary text-xs font-mono text-bambu-gray-light">
+                    <span>{t('nav.updateCommit', { defaultValue: 'Version' })}</span>
+                    <span>
+                      {forkUpdateCommits.old && forkUpdateCommits.new
+                        ? forkUpdateCommits.old === forkUpdateCommits.new
+                          ? `${forkUpdateCommits.new} (up to date)`
+                          : `${forkUpdateCommits.old} → ${forkUpdateCommits.new}`
+                        : forkUpdateCommits.old || forkUpdateCommits.new}
+                    </span>
+                  </div>
+                )}
+
+                {(() => {
+                  const stepOrder = ['starting', 'fetching', 'resetting', 'installing_deps', 'restarting', 'waiting_reconnect', 'reloading'];
+                  const currentIdx = stepOrder.indexOf(forkUpdateStep);
+                  const stages = [
+                    {
+                      key: 'pull',
+                      label: t('nav.updateStagePull', { defaultValue: 'Pulling latest changes from Git' }),
+                      active: forkUpdateStep === 'starting' || forkUpdateStep === 'fetching' || forkUpdateStep === 'resetting',
+                      done: currentIdx > stepOrder.indexOf('resetting'),
+                    },
+                    {
+                      key: 'deps',
+                      label: t('nav.updateStageDeps', { defaultValue: 'Updating dependencies' }),
+                      active: forkUpdateStep === 'installing_deps',
+                      done: currentIdx > stepOrder.indexOf('installing_deps'),
+                    },
+                    {
+                      key: 'restart',
+                      label: t('nav.updateStageRestart', { defaultValue: 'Restarting service' }),
+                      active: forkUpdateStep === 'restarting',
+                      done: currentIdx > stepOrder.indexOf('restarting'),
+                    },
+                    {
+                      key: 'reconnect',
+                      label: t('nav.updateStageReconnect', { defaultValue: 'Reconnecting & reloading app' }),
+                      active: forkUpdateStep === 'waiting_reconnect' || forkUpdateStep === 'reloading',
+                      done: false,
+                    },
+                  ];
+
+                  return (
+                    <div className="space-y-2.5">
+                      {stages.map((stage) => (
+                        <div key={stage.key} className="flex items-center gap-3 text-sm">
+                          {stage.done ? (
+                            <CheckCircle2 className="w-4 h-4 text-bambu-green flex-shrink-0" />
+                          ) : stage.active ? (
+                            <Loader2 className="w-4 h-4 text-bambu-green animate-spin flex-shrink-0" />
+                          ) : (
+                            <Circle className="w-4 h-4 text-bambu-gray/40 flex-shrink-0" />
+                          )}
+                          <span
+                            className={
+                              stage.done
+                                ? 'text-bambu-gray-light'
+                                : stage.active
+                                  ? 'text-white font-medium'
+                                  : 'text-bambu-gray/60'
+                            }
+                          >
+                            {stage.label}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
+
+                {forkUpdateError ? (
+                  <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-sm text-red-400 break-words">
+                    {forkUpdateError}
+                  </div>
+                ) : (
+                  <p className="text-xs text-bambu-gray-light bg-bambu-dark-secondary/70 border border-bambu-dark-tertiary rounded-lg px-3 py-2">
+                    {forkUpdateMessage}
+                  </p>
+                )}
+
+                {forkUpdateStep === 'error' && (
+                  <div className="flex justify-end pt-1">
+                    <Button variant="secondary" onClick={() => setShowForkUpdateModal(false)}>
+                      {t('common.close', { defaultValue: 'Close' })}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
       {/* The panel always mounts here, at the Layout root. It must not move
           into the header alongside its compact-layout trigger: the header is
           `fixed z-40` and so its own stacking context, which would cap the

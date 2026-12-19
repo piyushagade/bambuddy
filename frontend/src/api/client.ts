@@ -7581,9 +7581,18 @@ export const api = {
       method: 'POST',
     }),
   pullForkUpdate: () =>
-    request<{ success: boolean; message: string; old_commit?: string; new_commit?: string }>('/updates/pull-fork', {
+    request<{ success: boolean; message: string; already_running?: boolean; old_commit?: string; new_commit?: string }>('/updates/pull-fork', {
       method: 'POST',
     }),
+  getForkUpdateStatus: () =>
+    request<{
+      in_progress: boolean;
+      step: 'idle' | 'fetching' | 'resetting' | 'installing_deps' | 'restarting' | 'error';
+      message: string;
+      old_commit?: string | null;
+      new_commit?: string | null;
+      error?: string | null;
+    }>('/updates/fork-status'),
   getUpdateStatus: () => request<UpdateStatus>('/updates/status'),
 
   // Maintenance
